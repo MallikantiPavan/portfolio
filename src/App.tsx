@@ -1,610 +1,336 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import type { FormEvent, MouseEvent } from 'react'
-import { ArrowDown, ArrowUpRight, Download, Mail, Menu, MoveUpRight, X } from 'lucide-react'
-import { gsap } from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import Lenis from 'lenis'
-import { motion } from 'motion/react'
-import * as SimpleIcons from 'simple-icons'
-import { education, experience, profile, projects, skillGroups } from './data'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowRight, ArrowUpRight, Download, Menu, Pause, Play, X } from 'lucide-react'
+import { automations, education, experience, profile, projects, skillGroups } from './data'
+import { BrainScan, ProjectShot, ScoreScale } from './components/Figures'
+import SkyScene from './components/SkyScene'
+import type { Weather } from './components/SkyScene'
 import './App.css'
 
-gsap.registerPlugin(ScrollTrigger)
-const ChromeSculpture = lazy(() => import('./components/ChromeSculpture'))
+const NAV = [
+  ['about', 'About'],
+  ['experience', 'Research'],
+  ['projects', 'Projects'],
+  ['automation', 'Automations'],
+  ['skills', 'Skills'],
+  ['education', 'Education'],
+]
 
-const iconMap: Record<string, { title: string; hex: string; path: string } | undefined> = {
-  Python: SimpleIcons.siPython,
-  PyTorch: SimpleIcons.siPytorch,
-  TensorFlow: SimpleIcons.siTensorflow,
-  OpenCV: SimpleIcons.siOpencv,
-  NumPy: SimpleIcons.siNumpy,
-  Pandas: SimpleIcons.siPandas,
-  Git: SimpleIcons.siGit,
-  Docker: SimpleIcons.siDocker,
-  FastAPI: SimpleIcons.siFastapi,
-  Streamlit: SimpleIcons.siStreamlit,
-  LangChain: SimpleIcons.siLangchain,
-  Linux: SimpleIcons.siLinux,
-  SQL: SimpleIcons.siMysql,
-  SQLite: SimpleIcons.siSqlite,
-}
+const WEATHER: [Weather, string][] = [['clear', 'Clear'], ['fog', 'Fog'], ['rain', 'Rain'], ['snow', 'Snow']]
 
-function TechnologyMark({ name }: { name: string }) {
-  const icon = iconMap[name]
-  if (!icon) {
-    return <span className="technology-monogram" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>
-  }
+// Months counted from January 2023, across five full calendar years. Bars include their last month.
+// July 2026 is shared: the IIT Madras internship ends and the exchange begins, so they meet mid-month.
+const YEARS = [2023, 2024, 2025, 2026, 2027]
+const TIMELINE = [
+  { label: 'B.Tech, IIIT Manipur', dates: 'July 2023 – June 2027', from: 6, to: 54 },
+  { label: 'Research intern, IIIT Tiruchirappalli', dates: 'Oct 2025 – Jan 2026', from: 33, to: 37, research: true },
+  { label: 'Research intern, IIT Madras', dates: 'May 2026 – July 2026', from: 40, to: 42.5, research: true },
+  { label: 'Exchange year, IIT Madras', dates: 'July 2026 – June 2027', from: 42.5, to: 54 },
+]
+
+function Header() {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState('')
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => {
+        if (entry.isIntersecting) setActive(entry.target.id)
+      }),
+      { rootMargin: '-35% 0px -55%' },
+    )
+    document.querySelectorAll('main section[id]').forEach((section) => observer.observe(section))
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    const onPointer = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest('.header')) setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [open])
+
   return (
-    <svg className="technology-icon" viewBox="0 0 24 24" role="img" aria-label={icon.title}>
-      <path d={icon.path} fill={`#${icon.hex}`} />
-    </svg>
+    <header className="header">
+      <div className="wrap header-row">
+        <a className="brand" href="#home" onClick={() => setOpen(false)}>{profile.name}</a>
+        <nav id="site-nav" className={open ? 'nav open' : 'nav'} aria-label="Primary navigation">
+          {NAV.map(([id, label]) => (
+            <a key={id} href={`#${id}`} aria-current={active === id ? 'location' : undefined} onClick={() => setOpen(false)}>{label}</a>
+          ))}
+        </nav>
+        <a className="button small" href="#contact" onClick={() => setOpen(false)}>Contact</a>
+        <button className="menu" type="button" aria-expanded={open} aria-controls="site-nav" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>
+          {open ? <X /> : <Menu />}
+        </button>
+      </div>
+    </header>
   )
 }
 
-function App() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [activeSection, setActiveSection] = useState('home')
-  const [formStatus, setFormStatus] = useState('')
-  const [activeSkill, setActiveSkill] = useState(skillGroups[1].title)
-  const [activeProject, setActiveProject] = useState(0)
-  const [activeProjectCategory, setActiveProjectCategory] = useState('All')
-  const [environmentReady, setEnvironmentReady] = useState(false)
-  const [environmentVisible, setEnvironmentVisible] = useState(true)
+function Hero() {
+  const [weather, setWeather] = useState<Weather>('clear')
+  const [paused, setPaused] = useState(false)
 
-  useEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const lenis = new Lenis({
-      duration: reducedMotion ? 0 : 1.15,
-      smoothWheel: true,
-      wheelMultiplier: 0.9,
-    })
-    let frameId = 0
-    const raf = (time: number) => {
-      lenis.raf(time)
-      frameId = requestAnimationFrame(raf)
-    }
-    frameId = requestAnimationFrame(raf)
-    lenis.on('scroll', ScrollTrigger.update)
+  return (
+    <section className="hero" id="home">
+      <SkyScene weather={weather} paused={paused} />
+      <div className="wrap hero-body">
+        <div className="hero-copy">
+          <h1>{profile.name}</h1>
+          <p className="hero-role">{profile.title}, open to opportunities</p>
+          <p className="hero-line">I train models to find what is hard to see: drones in bad weather, lesions in brain MRI, disease in chest X-rays.</p>
+          <div className="actions">
+            <a className="button" href="#projects">See my projects <ArrowRight size={18} /></a>
+            <a className="button outline" href={profile.resume} download>Resume <Download size={17} /></a>
+          </div>
+        </div>
+        <div className="weather">
+          <div className="weather-buttons" role="group" aria-label="Change the weather in the scene">
+            {WEATHER.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={weather === id} onClick={() => setWeather(id)}>{label}</button>
+            ))}
+            <button type="button" aria-label={paused ? 'Play animation' : 'Pause animation'} onClick={() => setPaused(!paused)}>
+              {paused ? <Play size={17} /> : <Pause size={17} />}
+            </button>
+          </div>
+          <p>Change the weather. This is an animation, not my model running.</p>
+        </div>
+      </div>
+    </section>
+  )
+}
 
-    const magneticButtons = document.querySelectorAll<HTMLElement>('.magnetic')
-    const magneticListeners: Array<() => void> = []
-    magneticButtons.forEach((button) => {
-      const move = (event: PointerEvent) => {
-        if (reducedMotion) return
-        const rect = button.getBoundingClientRect()
-        const x = event.clientX - rect.left - rect.width / 2
-        const y = event.clientY - rect.top - rect.height / 2
-        gsap.to(button, { x: x * 0.16, y: y * 0.16, duration: 0.35, ease: 'power2.out' })
-      }
-      const reset = () => gsap.to(button, { x: 0, y: 0, duration: 0.7, ease: 'elastic.out(1, 0.3)' })
-      button.addEventListener('pointermove', move)
-      button.addEventListener('pointerleave', reset)
-      magneticListeners.push(() => {
-        button.removeEventListener('pointermove', move)
-        button.removeEventListener('pointerleave', reset)
-      })
-    })
+function About() {
+  return (
+    <section id="about" className="section">
+      <div className="wrap about">
+        <h2>I like taking a research idea all the way to something that runs.</h2>
+        <div>
+          <p>My work spans structural MRI analysis, graph transformers, UAV detection, medical image classification, and retrieval-augmented AI systems. I care about careful evaluation and experiments that other people can reproduce.</p>
+          <p>I am spending my final year on exchange at IIT Madras, with an ongoing interest in explainable, efficient, and domain-aware machine learning.</p>
+          <p className="links">
+            <a href={profile.github} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={16} /></a>
+            <a href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn <ArrowUpRight size={16} /></a>
+          </p>
+        </div>
+      </div>
+    </section>
+  )
+}
 
-    gsap.utils.toArray<HTMLElement>('.cinematic-reveal').forEach((element) => {
-      gsap.fromTo(
-        element,
-        { y: 48, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: reducedMotion ? 0 : 1.1,
-          ease: 'power3.out',
-          scrollTrigger: { trigger: element, start: 'top 86%', once: true },
-        },
-      )
-    })
+function Research() {
+  return (
+    <section id="experience" className="section mist">
+      <div className="wrap">
+        <h2>Two research internships: one on brains, one on drones</h2>
+        {experience.map((item, index) => (
+          <article className="study" key={item.role}>
+            <figure className={index === 0 ? 'dark' : 'light'}>
+              {index === 0 ? <BrainScan /> : <ScoreScale />}
+              <figcaption>
+                {index === 0
+                  ? (
+                    <>
+                      Move over the scan to compare a region with its mirror on the other side. This is a stock MRI, not study data or model output.{' '}
+                      <a href="https://commons.wikimedia.org/wiki/File:MRI_Brain_T1_Axial_(12).jpg" target="_blank" rel="noreferrer">Scan by 511KeV</a>, cropped and brightened,{' '}
+                      <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.
+                    </>
+                  )
+                  : 'Detection accuracy in adverse weather, before and after architectural and anchor changes. Scale starts at 64.'}
+              </figcaption>
+            </figure>
+            <div>
+              <h3>{item.role.replace('Research Intern — ', '')}</h3>
+              <p className="where">Research intern, {item.company}</p>
+              <p className="when">{item.period}, {item.location}</p>
+              <ul>{item.points.map((point) => <li key={point}>{point}</li>)}</ul>
+            </div>
+          </article>
+        ))}
+        <aside className="paper">
+          <p>First-author paper, ICICV Conference 2026</p>
+          <h3>CA-YOLONet: Enhanced System for Drone Detection in Adverse Weather</h3>
+          <p>M. Pavan et al.</p>
+        </aside>
+      </div>
+    </section>
+  )
+}
 
-    const observer = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => {
-        if (entry.isIntersecting) setActiveSection(entry.target.id)
-      }),
-      { rootMargin: '-35% 0px -55%', threshold: 0 },
-    )
-    document.querySelectorAll('main section[id]').forEach((section) => observer.observe(section))
+function Projects() {
+  return (
+    <section id="projects" className="section">
+      <div className="wrap">
+        <h2>Projects you can open and read</h2>
+        <div className="projects">
+          {projects.map((project) => (
+            <article className="project" key={project.title}>
+              <div className="art"><ProjectShot name={project.art} /></div>
+              <h3>
+                <a href={project.githubUrl} target="_blank" rel="noopener noreferrer">{project.title}</a>
+              </h3>
+              <p className="where">{project.subtitle}</p>
+              <p>{project.description}</p>
+              <ul>{project.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
+              <p className="tech">{project.tech.join(', ')}</p>
+              <p className="source" aria-hidden="true">View on GitHub <ArrowUpRight size={17} /></p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
 
-    const heroObserver = new IntersectionObserver(
-      ([entry]) => setEnvironmentVisible(entry.isIntersecting),
-      { rootMargin: '100px', threshold: 0 },
-    )
-    const hero = document.querySelector('#home')
-    if (hero) heroObserver.observe(hero)
+function Automations() {
+  return (
+    <section id="automation" className="section ink">
+      <div className="wrap">
+        <h2>Chores I handed to n8n</h2>
+        {automations.map((flow) => (
+          <article className="flow" key={flow.title}>
+            <div>
+              <h3>{flow.title}</h3>
+              <p>{flow.description}</p>
+            </div>
+            <div>
+              <ol className="nodes" aria-label="Workflow steps">
+                {flow.nodes.map((node) => <li key={node}><span>{node}</span></li>)}
+              </ol>
+              <ul>{flow.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
+              <p className="tech">{flow.tech.join(', ')}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
 
-    const revealObserver = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => {
-        if (entry.isIntersecting) entry.target.classList.add('is-visible')
-      }),
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
-    )
-    document.querySelectorAll('.reveal:not(.project-card)').forEach((element) => revealObserver.observe(element))
+function Skills() {
+  return (
+    <section id="skills" className="section">
+      <div className="wrap">
+        <h2>What I work with</h2>
+        <dl className="skills">
+          {skillGroups.map((group) => (
+            <div key={group.title}>
+              <dt>{group.title}</dt>
+              <dd>{group.skills.map((skill) => <span key={skill}>{skill}</span>)}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  )
+}
 
-    const pointer = document.querySelector('.cursor-orb') as HTMLElement | null
-    const onPointerMove = (event: PointerEvent) => {
-      if (pointer) {
-        pointer.style.transform = `translate3d(${event.clientX - 10}px, ${event.clientY - 10}px, 0)`
-      }
-      document.documentElement.style.setProperty('--pointer-x', `${event.clientX}px`)
-      document.documentElement.style.setProperty('--pointer-y', `${event.clientY}px`)
-    }
-    window.addEventListener('pointermove', onPointerMove)
+function Education() {
+  return (
+    <section id="education" className="section mist">
+      <div className="wrap">
+        <h2>Education</h2>
+        <div className="schools">
+          {education.map((item) => (
+            <article key={item.institution}>
+              <h3>{item.institution}</h3>
+              <p className="where">{item.degree}</p>
+              <p className="when">{item.period}, {item.location}</p>
+              <p className="grade">{item.detail}</p>
+            </article>
+          ))}
+        </div>
+        <div className="timeline" role="img" aria-label="Timeline from 2023 to 2027 showing how the degree, internships and exchange year overlap">
+          {TIMELINE.map((bar) => (
+            <div className="track" key={bar.label}>
+              <span>{bar.label}<small>{bar.dates}</small></span>
+              <div><i className={bar.research ? 'research' : ''} style={{ left: `${(bar.from / 60) * 100}%`, width: `${((bar.to - bar.from) / 60) * 100}%` }} /></div>
+            </div>
+          ))}
+          <div className="track years">
+            <span />
+            <div>{YEARS.map((year) => <b key={year}>{year}</b>)}</div>
+          </div>
+        </div>
+        <p className="note">Selected for the Final-Year Exchange Program at IIT Madras.</p>
+      </div>
+    </section>
+  )
+}
 
-    return () => {
-      observer.disconnect()
-      revealObserver.disconnect()
-      heroObserver.disconnect()
-      window.removeEventListener('pointermove', onPointerMove)
-      magneticListeners.forEach((remove) => remove())
-      cancelAnimationFrame(frameId)
-      lenis.destroy()
-      ScrollTrigger.getAll().forEach((trigger) => trigger.kill())
-    }
-  }, [])
-
-  const closeMenu = () => setMenuOpen(false)
-
-  useEffect(() => {
-    if (!menuOpen) return
-
-    const handleOutsidePointer = (event: PointerEvent) => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      if (target.closest('.navbar')) return
-      setMenuOpen(false)
-    }
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-
-    document.addEventListener('pointerdown', handleOutsidePointer)
-    document.addEventListener('keydown', handleEscape)
-
-    return () => {
-      document.removeEventListener('pointerdown', handleOutsidePointer)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [menuOpen])
-
-  const handleSectionNavigation = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
-    event.preventDefault()
-    closeMenu()
-    document.getElementById(id)?.scrollIntoView({
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-      block: 'start',
-    })
-    window.history.replaceState(null, '', `#${id}`)
-  }
-
-  const projectCategories = ['All', ...Array.from(new Set(projects.map((project) => project.category))), 'n8n Automation']
-  const filteredProjects = activeProjectCategory === 'All'
-    ? projects
-    : activeProjectCategory === 'n8n Automation'
-      ? []
-      : projects.filter((project) => project.category === activeProjectCategory)
-
-  const n8nProjects = [
-    {
-      number: '01',
-      title: 'Social Media Automation (FNF)',
-      description: 'An automated AI-powered LinkedIn content publishing workflow.',
-      features: [
-        'Triggers when a news article link is added to Google Sheets.',
-        'Uses Gemini to summarize the article and generate a LinkedIn post.',
-        'Generates an AI image prompt and creates an image using Hugging Face.',
-        'Automatically publishes the post with its generated image to LinkedIn.',
-      ],
-      tech: ['n8n', 'Gemini', 'Google Sheets', 'Hugging Face', 'LinkedIn'],
-      nodes: ['Sheets', 'Gemini', 'AI Image', 'LinkedIn'],
-    },
-    {
-      number: '02',
-      title: 'Automated LinkedIn Job Tracker',
-      description: 'An AI-powered workflow that discovers job opportunities and prepares personalized applications.',
-      features: [
-        'Runs on a schedule and collects LinkedIn-related job listings from an RSS feed.',
-        'Uses Gemini to extract technical skills from each job description.',
-        'Generates a personalized, role-specific cover letter for each listing.',
-        'Saves job details, required skills, job links, and cover letters in Google Sheets.',
-      ],
-      tech: ['n8n', 'RSS', 'Gemini', 'Google Sheets', 'LinkedIn'],
-      nodes: ['Schedule', 'RSS', 'Gemini', 'Sheets'],
-    },
-    {
-      number: '03',
-      title: 'Learning Journey Showcase',
-      description: 'An automated workflow that transforms learning progress into professional LinkedIn content.',
-      features: [
-        'Detects new learning entries submitted through Google Sheets.',
-        'Converts each entry into a concise, audience-focused summary.',
-        'Generates a detailed and professional LinkedIn post.',
-        'Automatically publishes the post on LinkedIn.',
-      ],
-      tech: ['n8n', 'Google Sheets', 'Gemini', 'LinkedIn'],
-      nodes: ['Sheets', 'Summarize', 'Gemini', 'LinkedIn'],
-    },
-  ]
+function Contact() {
+  const [status, setStatus] = useState('')
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = event.currentTarget
     if (!form.checkValidity()) {
-      setFormStatus('Please complete all fields with valid information.')
+      setStatus('Please complete all fields with valid information.')
       form.reportValidity()
       return
     }
     const data = new FormData(form)
     const subject = encodeURIComponent(String(data.get('subject')))
     const body = encodeURIComponent(`Name: ${data.get('name')}\nEmail: ${data.get('email')}\n\n${data.get('message')}`)
-    setFormStatus('Opening your email app. Send the draft to complete your message.')
+    setStatus('Opening your email app. Send the draft to complete your message.')
     window.location.href = `mailto:${profile.email}?subject=${subject}&body=${body}`
   }
 
-  const navItems = [
-    ['home', 'Home'], ['about', 'About'], ['skills', 'Skills'],
-    ['experience', 'Experience'], ['projects', 'Projects'],
-    ['education', 'Academic Background'], ['contact', 'Contact'],
-  ]
-
   return (
-    <>
-      <div className="cursor-orb" aria-hidden="true" />
-      <header className="navbar">
-        <div className="nav-inner">
-          <a className="brand" href="#home" aria-label="Go to home" onClick={closeMenu}>MP<span>.</span></a>
-          <nav className={menuOpen ? 'nav-links open' : 'nav-links'} aria-label="Primary navigation">
-            {navItems.map(([id, label]) => (
-              <a key={id} href={`#${id}`} className={activeSection === id ? 'active' : ''} onClick={(event) => handleSectionNavigation(event, id)}>{label}</a>
-            ))}
-          </nav>
-          <a className="nav-cta" href="#contact">Let's Talk <ArrowUpRight size={16} /></a>
-          <button className="menu-toggle" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((open) => !open)}>
-            {menuOpen ? <X /> : <Menu />}
-          </button>
+    <section id="contact" className="section contact">
+      <div className="wrap contact-grid">
+        <div>
+          <h2>Have something hard to detect?</h2>
+          <p>Machine learning research, an AI product, or a collaboration: write to me and let’s talk.</p>
+          <a className="email" href={`mailto:${profile.email}`}>{profile.email}</a>
+          <p className="links">
+            <a href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn <ArrowUpRight size={16} /></a>
+            <a href={profile.github} target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={16} /></a>
+          </p>
         </div>
-      </header>
-
-      <main>
-        <section className="hero-section" id="home">
-          <div className={environmentReady ? 'hero-environment is-ready' : 'hero-environment'} aria-hidden="true">
-            <div className="environment-fallback" />
-            <Suspense fallback={null}>
-              <ChromeSculpture onReady={() => setEnvironmentReady(true)} visible={environmentVisible} />
-            </Suspense>
-          </div>
-          <div className="hero-grid container">
-            <div className="hero-copy reveal">
-              <p className="eyebrow"><span /> Available for opportunities <b>2026</b></p>
-              <motion.h1
-                initial={{ y: 40, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ duration: 1.1, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <span className="name-word first-name">
-                  {[...profile.firstName].map((letter, index) => (
-                    <motion.span
-                      key={`${letter}-${index}`}
-                      className="name-letter"
-                      initial={{ y: '115%', opacity: 0 }}
-                      animate={{ y: 0, opacity: 1 }}
-                      transition={{ duration: 0.78, delay: 0.12 + index * 0.045, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      {letter}
-                    </motion.span>
-                  ))}
-                </span>{' '}
-                <span className="name-word rest-name">
-                  {[...profile.restName].map((letter, index) => (
-                    <motion.span
-                      key={`${letter}-${index}`}
-                      className="name-letter"
-                      initial={{ y: '115%', opacity: 0 }}
-                      animate={{ y: 0, opacity: 1 }}
-                      transition={{ duration: 0.78, delay: 0.38 + index * 0.055, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      {letter}
-                    </motion.span>
-                  ))}
-                </span>
-              </motion.h1>
-              <p className="role"><span className="role-prefix">/</span> {profile.title}<span className="role-caret">_</span></p>
-              <p className="hero-summary">{profile.summary}</p>
-              <div className="hero-actions">
-                <a className="button button-primary magnetic" href="#projects" onClick={(event) => handleSectionNavigation(event, 'projects')}>Explore My Work <ArrowDown size={18} /></a>
-                <a className="button button-secondary" href={profile.resume} download>Download Resume <Download size={17} /></a>
-              </div>
-              <div className="social-row" aria-label="Social links">
-                <a href={profile.github} target="_blank" rel="noreferrer" aria-label="GitHub"><span>GitHub</span></a>
-                <a href={profile.linkedin} target="_blank" rel="noreferrer" aria-label="LinkedIn"><span>LinkedIn</span></a>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="about" className="section">
-          <div className="container">
-            <div className="section-heading reveal cinematic-reveal"><p className="section-index">01 / ABOUT</p><h2>Building intelligence into <span>real-world systems.</span></h2></div>
-            <div className="about-grid reveal cinematic-reveal">
-              <p className="about-lead">I am an AI/ML engineer and research-minded developer focused on deep learning, computer vision, and reproducible experimentation.</p>
-              <div className="about-copy">
-                <p>My work spans structural MRI analysis, graph transformers, UAV detection, medical image classification, and retrieval-augmented AI systems. I enjoy turning research ideas into carefully evaluated, end-to-end applications.</p>
-                <p>Currently, I am building on my foundations through a final-year exchange at IIT Madras, with an ongoing interest in explainable, efficient, and domain-aware machine learning.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="skills" className="section section-bordered">
-          <div className="container">
-            <div className="skills-intro reveal cinematic-reveal">
-              <p className="section-index">02 / WHAT I WORK WITH</p>
-              <div>
-                <h2>My Technical <span>Arsenal.</span></h2>
-                <p>The technologies and tools I use to turn ideas into functional digital experiences.</p>
-              </div>
-            </div>
-            <div className="arsenal reveal cinematic-reveal">
-              <aside className="arsenal-index" aria-label="Skill categories">
-                {skillGroups.map((group) => (
-                  <button
-                    type="button"
-                    key={group.title}
-                    className={activeSkill === group.title ? 'arsenal-category active' : 'arsenal-category'}
-                    onClick={() => setActiveSkill(group.title)}
-                    aria-pressed={activeSkill === group.title}
-                  >
-                    <span>{group.index}</span>
-                    <strong>{group.shortTitle}</strong>
-                    <MoveUpRight size={16} />
-                  </button>
-                ))}
-              </aside>
-
-              <motion.div
-                className="arsenal-feature"
-                key={activeSkill}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <div className="feature-meta">
-                  <span>SELECTED FIELD</span>
-                  <span>{skillGroups.find((group) => group.title === activeSkill)?.index} / 05</span>
-                </div>
-                <div className="feature-core">
-                  <div className="feature-mark" aria-hidden="true">
-                    <span>{activeSkill.slice(0, 2).toUpperCase()}</span>
-                    <i />
-                  </div>
-                  <div>
-                    <p>CATEGORY</p>
-                    <h3>{activeSkill}</h3>
-                  </div>
-                </div>
-                <div className="technology-grid">
-                  {skillGroups.find((group) => group.title === activeSkill)?.skills.map((skill) => (
-                    <motion.div
-                      className="technology-item"
-                      key={skill}
-                      whileHover={{ y: -4 }}
-                      transition={{ duration: 0.18 }}
-                    >
-                      <TechnologyMark name={skill} />
-                      <span>{skill}</span>
-                      <i />
-                    </motion.div>
-                  ))}
-                </div>
-              </motion.div>
-            </div>
-          </div>
-        </section>
-
-        <section id="experience" className="section">
-          <div className="container">
-            <div className="section-heading reveal cinematic-reveal"><p className="section-index">03 / EXPERIENCE</p><h2>Research <span>experience.</span></h2></div>
-            <div className="timeline">
-              {experience.map((item) => (
-                <article className="timeline-item reveal cinematic-reveal" key={item.role}>
-                  <div className="timeline-meta"><p>{item.period}</p><span>{item.location}</span></div>
-                  <div className="timeline-content">
-                    <h3>{item.role}</h3><p className="company">{item.company}</p>
-                    <ul>{item.points.map((point) => <li key={point}>{point}</li>)}</ul>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="projects" className="section section-bordered">
-          <div className="container">
-            <div className="projects-intro reveal cinematic-reveal">
-              <p className="section-index">03 / SELECTED WORK</p>
-              <div>
-                <h2>Things I've <span>Built.</span></h2>
-                <p>A selection of projects, experiments, and digital experiences built through code and creative problem-solving.</p>
-              </div>
-            </div>
-            <div className="project-filters reveal cinematic-reveal" role="group" aria-label="Filter projects by category">
-              {projectCategories.map((category) => (
-                <button
-                  type="button"
-                  key={category}
-                  className={activeProjectCategory === category ? 'active' : ''}
-                  onClick={() => {
-                    setActiveProjectCategory(category)
-                    setActiveProject(0)
-                  }}
-                  aria-pressed={activeProjectCategory === category}
-                >
-                  {category === 'NLP' ? 'NLP Project' : category}
-                </button>
-              ))}
-            </div>
-            <div className={activeProjectCategory === 'n8n Automation' ? 'project-gallery automation-gallery' : 'project-gallery'}>
-              {activeProjectCategory === 'n8n Automation' ? n8nProjects.map((project, projectIndex) => (
-                <motion.article
-                  className={`automation-showcase automation-${projectIndex + 1}`}
-                  key={project.title}
-                  initial={{ opacity: 0, y: 34 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.12 }}
-                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <div className="automation-index" aria-hidden="true">WF-{project.number}</div>
-                  <div className="automation-copy">
-                    <div className="automation-kicker"><i /> n8n workflow</div>
-                    <h3>{project.title}</h3>
-                    <p>{project.description}</p>
-                    <div className="automation-features">
-                      {project.features.map((feature) => <span key={feature}>{feature}</span>)}
-                    </div>
-                    <div className="story-tech">
-                      {project.tech.map((tech) => <span key={tech}>{tech}</span>)}
-                    </div>
-                  </div>
-                  <div className="automation-visual" aria-label={`${project.title} workflow diagram`}>
-                    <div className="workflow-grid" />
-                    <div className="workflow-nodes">
-                      {project.nodes.map((node, nodeIndex) => (
-                        <div className="workflow-node-wrap" key={node}>
-                          {nodeIndex > 0 && <span className="workflow-connector" aria-hidden="true"><i /></span>}
-                          <div className="workflow-node">
-                            <span>{String(nodeIndex + 1).padStart(2, '0')}</span>
-                            <strong>{node}</strong>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </motion.article>
-              )) : filteredProjects.map((project, projectIndex) => (
-                <motion.article
-                  className={`project-study project-${projectIndex + 1}${activeProject === projectIndex ? ' active' : ''}`}
-                  key={project.title}
-                  onMouseEnter={() => setActiveProject(projectIndex)}
-                  initial={{ opacity: 0, y: 34 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.12 }}
-                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <div className="project-story">
-                    <div className="story-index" aria-hidden="true">{project.number}</div>
-                    <div className="story-rail">
-                      <span>{project.category}</span>
-                      <span>PROJECT / {project.number}</span>
-                    </div>
-                    <div className="story-main">
-                      <h3>{project.title}</h3>
-                      <p className="story-subtitle">{project.subtitle}</p>
-                      <p className="story-description">{project.description}</p>
-                      {project.category === 'NLP' && (
-                        <div className="nlp-project-preview" aria-label="OCR and multilingual spell checking preview">
-                          <div className="ocr-preview-source">
-                            <div className="ocr-preview-heading">
-                              <span>Document preview</span>
-                              <i>TXT</i>
-                            </div>
-                            <div className="ocr-preview-lines" aria-hidden="true">
-                              <p>తెలుగు వచనం</p>
-                              <p>English text extraction</p>
-                            </div>
-                            <div className="ocr-preview-status">
-                              <span>OCR complete</span>
-                              <span>Spell check ready</span>
-                            </div>
-                          </div>
-                          <div className="ocr-preview-flow" aria-hidden="true">
-                            <span>OCR</span>
-                            <i />
-                            <span>NLP</span>
-                            <i />
-                            <span>DOCX</span>
-                          </div>
-                        </div>
-                      )}
-                      <div className="story-features">
-                        {(project.category === 'NLP' ? project.features : project.features.slice(0, 3)).map((feature) => <span key={feature}>{feature}</span>)}
-                      </div>
-                      <div className="story-tech">
-                        {project.tech.map((tech) => <span key={tech}>{tech}</span>)}
-                      </div>
-                      <a
-                        className="project-status project-link"
-                        href={project.githubUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`View ${project.title} source code on GitHub`}
-                      >
-                        <i />View on GitHub <ArrowUpRight size={14} />
-                      </a>
-                    </div>
-                  </div>
-                </motion.article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="education" className="section">
-          <div className="container education-grid">
-            <div>
-              <div className="section-heading reveal"><p className="section-index">05 / EDUCATION</p><h2>Academic <span>background.</span></h2></div>
-              <div className="education-list">
-                {education.map((item) => (
-                  <article className="education-card reveal" key={item.institution}>
-                    <p className="education-period">{item.period}</p><h3>{item.institution}</h3><p>{item.degree}</p>
-                    {item.detail && <p className="education-detail">{item.detail}</p>}<span>{item.location}</span>
-                  </article>
-                ))}
-              </div>
-            </div>
-            <aside className="publication-card reveal">
-              <p className="section-index">PUBLICATION & ACHIEVEMENT</p><span className="publication-year">2026</span>
-              <h3>CA-YOLONet: Enhanced System for Drone Detection in Adverse Weather</h3>
-              <p>M. Pavan et al. — ICICV Conference</p><p className="publication-role">First author</p>
-              <div className="achievement"><span>✓</span>Selected for the Final-Year Exchange Program at IIT Madras</div>
-            </aside>
-          </div>
-        </section>
-
-        <section id="contact" className="contact-section">
-          <div className="container contact-grid">
-            <div className="contact-copy reveal">
-              <p className="section-index">06 / CONTACT</p><h2>Let's build something <span>meaningful.</span></h2>
-              <p>Interested in machine learning research, an AI product, or a collaboration? Reach out and let’s start a conversation.</p>
-              <a className="contact-link" href={`mailto:${profile.email}`}><Mail size={18} /> {profile.email}</a>
-              <div className="contact-social">
-                <a href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-                <a href={profile.github} target="_blank" rel="noreferrer">GitHub</a>
-              </div>
-            </div>
-            <form className="contact-form reveal" onSubmit={handleSubmit} noValidate>
-              <div className="form-row">
-                <label>Name<input name="name" type="text" placeholder="Your name" required /></label>
-                <label>Email<input name="email" type="email" placeholder="you@example.com" required /></label>
-              </div>
-              <label>Subject<input name="subject" type="text" placeholder="What would you like to discuss?" required /></label>
-              <label>Message<textarea name="message" rows={5} placeholder="Tell me about your project or opportunity..." required /></label>
-              <button className="button button-primary" type="submit">Send Message <ArrowUpRight size={18} /></button>
-              {formStatus && <p className="form-status" role="status">{formStatus}</p>}
-              <p className="form-note">This form opens your email app; no backend data is collected.</p>
-            </form>
-          </div>
-        </section>
-      </main>
-
-      <footer><div className="container footer-inner">
-        <a className="brand" href="#home" aria-label="Go to top">MP<span>.</span></a>
-        <p>© 2026 Mallikanti Pavan</p>
-        <a className="back-to-top" href="#home" aria-label="Back to top">Back to top <ArrowUpRight size={16} /></a>
-      </div></footer>
-    </>
+        <form onSubmit={handleSubmit} noValidate>
+          <label>Name<input name="name" type="text" autoComplete="name" required /></label>
+          <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+          <label className="full">Subject<input name="subject" type="text" required /></label>
+          <label className="full">Message<textarea name="message" rows={5} required /></label>
+          <button className="button" type="submit">Write the email <ArrowRight size={18} /></button>
+          <p className="full" role="status">{status || 'This opens a draft in your email app. Nothing is stored here.'}</p>
+        </form>
+      </div>
+    </section>
   )
 }
 
-export default App
+export default function App() {
+  return (
+    <>
+      <Header />
+      <main>
+        <Hero />
+        <About />
+        <Research />
+        <Projects />
+        <Automations />
+        <Skills />
+        <Education />
+        <Contact />
+      </main>
+      <footer>
+        <div className="wrap">
+          <p>© 2026 {profile.name}</p>
+          <a href="#home">Back to top</a>
+        </div>
+      </footer>
+    </>
+  )
+}
