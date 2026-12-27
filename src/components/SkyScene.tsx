@@ -115,6 +115,8 @@ export default function SkyScene({ weather, paused }: { weather: Weather; paused
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
 
+    // Matches the breakpoint in App.css where the drones move below the hero text
+    const stacked = window.matchMedia('(max-width: 1099px)')
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     const look: Look = structuredClone(LOOKS[settings.current.weather])
     const boxes = DRONES.map(() => ({ x: 0, y: 0, ready: false }))
@@ -161,7 +163,7 @@ export default function SkyScene({ weather, paused }: { weather: Weather; paused
       hill(78, 22, 2.4, css(mix(land, look.low, 0.45 + haze)))
       hill(30, 16, 4.2, css(mix(land, look.low, 0.08 + haze)))
 
-      const narrow = width < 860
+      const narrow = stacked.matches
       const area = narrow
         ? { x: width * 0.08, y: height - 350, w: width * 0.84, h: 190 }
         : { x: width * 0.54, y: height * 0.14, w: width * 0.4, h: height * 0.56 }

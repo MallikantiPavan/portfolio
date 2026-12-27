@@ -153,8 +153,11 @@ footer a { padding-block: 10px; text-decoration: underline; text-underline-offse
   .nav a { padding-block: 12px; font-size: 18px; justify-self: start; }
 }
 
-@media (max-width: 859px) {
+@media (max-width: 1099px) {
   .hero-body { min-height: 0; gap: 350px; padding-top: 40px; }
+}
+
+@media (max-width: 859px) {
   .about, .study, .flow, .contact-grid { grid-template-columns: minmax(0, 1fr); }
   .study:nth-of-type(even) figure { order: 0; }
   .study figure { min-height: 0; }
